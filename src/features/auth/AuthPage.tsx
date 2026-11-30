@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, LockKeyhole, Mail, Sparkles } from "lucide-react";
+import { ArrowRight, LockKeyhole, Sparkles } from "lucide-react";
 import { useAuth } from "./AuthProvider";
 import { TextField } from "../../shared/components/TextField";
 import { Button } from "../../shared/components/Button";
