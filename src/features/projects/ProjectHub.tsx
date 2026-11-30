@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useAuth } from "../auth/AuthProvider";
 import {
   Activity, Bell, BookOpen, CheckSquare, ChevronDown, Clock3, Command,
   FileText, Folder, Grid2X2, Layers3, List, LogOut, Menu, MoreHorizontal,
@@ -34,6 +35,7 @@ const navItems: { label: string; icon: LucideIcon }[] = [
 ];
 
 function ProjectHub() {
+  const { user, signOut } = useAuth();
   const [projects, setProjects] = useState(initialProjects);
   const [activeNav, setActiveNav] = useState("Project Hub");
   const [query, setQuery] = useState("");
@@ -98,9 +100,9 @@ function ProjectHub() {
           {projects.slice(0, 5).map((project) => <button key={project.id} onClick={() => setNotice(`Selected ${project.name}. Project workspace navigation is next in the build sequence.`)}><span className={`project-dot ${project.visual}`}></span><span>{project.name}</span>{project.favorite && <Star size={14} className="favorite-small" fill="currentColor"/>}</button>)}
         </div>}
         <div className="sidebar-bottom">
-          <button className="profile-button"><span className="avatar">A</span>{sidebarOpen && <span><b>ARD Creator</b><small>Workspace owner</small></span>}<ChevronDown size={15}/></button>
+          <div className="profile-button"><span className="avatar">{(user?.email?.[0] ?? "A").toUpperCase()}</span>{sidebarOpen && <span><b>{user?.user_metadata?.display_name ?? "ARD Creator"}</b><small>{user?.email ?? "Signed in"}</small></span>}<ChevronDown size={15}/></div>
           <button className="nav-item"><Settings size={18}/>{sidebarOpen && <span>Settings</span>}</button>
-          <button className="nav-item"><LogOut size={18}/>{sidebarOpen && <span>Sign out</span>}</button>
+          <button className="nav-item" onClick={async () => { const { error } = await signOut(); if (error) setNotice(error.message); else window.location.assign("/sign-in"); }}><LogOut size={18}/>{sidebarOpen && <span>Sign out</span>}</button>
         </div>
       </aside>
 
