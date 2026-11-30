@@ -9,6 +9,7 @@ type AuthContextValue = {
   configured: boolean;
   signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
   signUp: (email: string, password: string, displayName: string) => Promise<{ error: AuthError | null; needsEmailConfirmation: boolean }>;
+  signInWithGoogle: () => Promise<{ error: AuthError | null }>;
   signOut: () => Promise<{ error: AuthError | null }>;
 };
 
@@ -68,6 +69,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         options: { data: { display_name: displayName.trim() } },
       });
       return { error, needsEmailConfirmation: !error && !data.session };
+    },
+    signInWithGoogle: async () => {
+      if (!configured) throw new Error("Supabase is not configured.");
+      const { error } = await getSupabaseClient().auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: new URL("/", window.location.origin).toString(),
+        },
+      });
+      return { error };
     },
     signOut: async () => {
       if (!configured) throw new Error("Supabase is not configured.");
