@@ -83,6 +83,26 @@ create trigger project_settings_set_updated_at
 before update on public.project_settings
 for each row execute function private.set_updated_at();
 
+-- Every project insert receives default settings in the same transaction.
+-- This prevents direct table inserts from bypassing the project+settings invariant.
+create or replace function private.create_default_project_settings()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $
+begin
+  insert into public.project_settings (project_id, preferences)
+  values (new.id, '{}'::jsonb);
+  return new;
+end;
+$;
+revoke all on function private.create_default_project_settings() from public, anon, authenticated;
+
+create trigger projects_create_default_settings
+after insert on public.projects
+for each row execute function private.create_default_project_settings();
+
 -- Boolean-only SECURITY DEFINER helpers avoid recursive project_members RLS.
 create or replace function private.is_project_member(p_project_id uuid)
 returns boolean
@@ -285,8 +305,6 @@ begin
   values ((select auth.uid()), btrim(p_name), p_description)
   returning id into v_project_id;
 
-  insert into public.project_settings (project_id, preferences)
-  values (v_project_id, '{}'::jsonb);
 
   return v_project_id;
 end;
