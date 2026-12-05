@@ -90,13 +90,13 @@ returns trigger
 language plpgsql
 security definer
 set search_path = pg_catalog
-as $
+as $$
 begin
   insert into public.project_settings (project_id, preferences)
   values (new.id, '{}'::jsonb);
   return new;
 end;
-$;
+$$;
 revoke all on function private.create_default_project_settings() from public, anon, authenticated;
 
 create trigger projects_create_default_settings
