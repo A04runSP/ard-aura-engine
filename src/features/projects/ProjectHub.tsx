@@ -1,29 +1,27 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
+import { getSupabaseClient } from "../../infrastructure/supabase/client";
+import { createProjectService } from "./projectService";
+import type { Project as ProjectRecord } from "./project.types";
 import {
   Activity, Bell, BookOpen, CheckSquare, ChevronDown, Clock3, Command,
-  FileText, Folder, Grid2X2, Layers3, List, LogOut, Menu, MoreHorizontal,
+  FileText, Folder, Archive, Grid2X2, Layers3, List, LogOut, Menu, MoreHorizontal,
   Plus, Search, Settings, Star, X, PanelLeftClose, ArrowUpRight, type LucideIcon,
 } from "lucide-react";
 
-type Project = {
-  id: number;
-  name: string;
-  description: string;
+type Project = ProjectRecord & {
   updated: string;
-  folders: number;
-  notes: number;
-  tasks: number;
-  stories: number;
   visual: "mountain" | "colosseum" | "silk";
   favorite?: boolean;
 };
 
-const initialProjects: Project[] = [
-  { id: 1, name: "ARD Core", description: "The core workspace for ARD systems, engine, and platform development.", updated: "2 hours ago", folders: 12, notes: 48, tasks: 26, stories: 8, visual: "mountain", favorite: true },
-  { id: 2, name: "Rome Initiative", description: "A long-term build for the next generation of ARD Workspace.", updated: "5 hours ago", folders: 18, notes: 64, tasks: 37, stories: 14, visual: "colosseum" },
-  { id: 3, name: "Creative Studio", description: "Design, media, and creative production for ARD projects.", updated: "Yesterday", folders: 9, notes: 27, tasks: 15, stories: 11, visual: "silk" },
-];
+function presentProjects(records: ProjectRecord[]): Project[] {
+  return records.map((project, index) => ({
+    ...project,
+    updated: new Date(project.updatedAt).toLocaleString(),
+    visual: index % 3 === 0 ? "mountain" : index % 3 === 1 ? "colosseum" : "silk",
+  }));
+}
 
 const navItems: { label: string; icon: LucideIcon }[] = [
   { label: "Project Hub", icon: Layers3 },
@@ -36,16 +34,43 @@ const navItems: { label: string; icon: LucideIcon }[] = [
 
 function ProjectHub() {
   const { user, signOut } = useAuth();
-  const [projects, setProjects] = useState(initialProjects);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [loadingProjects, setLoadingProjects] = useState(true);
+  const [projectError, setProjectError] = useState("");
+  const [creatingProject, setCreatingProject] = useState(false);
   const [activeNav, setActiveNav] = useState("Project Hub");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("updated");
   const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [projectName, setProjectName] = useState("");
   const [projectDescription, setProjectDescription] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setLoadingProjects(true);
+    setProjectError("");
+    void createProjectService(getSupabaseClient()).list()
+      .then((records) => { if (active) setProjects(presentProjects(records)); })
+      .catch((cause: unknown) => { if (active) setProjectError(cause instanceof Error ? cause.message : "Unable to load projects."); })
+      .finally(() => { if (active) setLoadingProjects(false); });
+    return () => { active = false; };
+  }, []);
+
+  const reloadProjects = async () => {
+    setProjectError("");
+    setLoadingProjects(true);
+    try {
+      setProjects(presentProjects(await createProjectService(getSupabaseClient()).list()));
+    } catch (cause) {
+      setProjectError(cause instanceof Error ? cause.message : "Unable to load projects.");
+    } finally {
+      setLoadingProjects(false);
+    }
+  };
 
   const visibleProjects = useMemo(() => {
     const filtered = projects.filter((project) =>
@@ -53,27 +78,48 @@ function ProjectHub() {
     );
     return [...filtered].sort((a, b) => {
       if (sort === "name") return a.name.localeCompare(b.name);
-      if (sort === "oldest") return a.id - b.id;
-      return b.id - a.id;
+      if (sort === "oldest") return a.updatedAt.localeCompare(b.updatedAt);
+      return b.updatedAt.localeCompare(a.updatedAt);
     });
   }, [projects, query, sort]);
 
-  const createProject = () => {
-    if (!projectName.trim()) return;
-    setProjects((current) => [{
-      id: Date.now(),
-      name: projectName.trim(),
-      description: projectDescription.trim() || "A new project workspace.",
-      updated: "Just now", folders: 0, notes: 0, tasks: 0, stories: 0,
-      visual: "silk",
-    }, ...current]);
-    setProjectName("");
-    setProjectDescription("");
-    setDialogOpen(false);
-    setNotice("Project created in this preview session.");
+  const openCreateDialog = () => { setEditingProject(null); setProjectName(""); setProjectDescription(""); setDialogOpen(true); };
+  const openEditDialog = (project: Project) => { setEditingProject(project); setProjectName(project.name); setProjectDescription(project.description); setDialogOpen(true); };
+  const archiveProject = async (project: Project) => {
+    if (!window.confirm(`Archive "${project.name}"?`)) return;
+    try { await createProjectService(getSupabaseClient()).archive(project.id); setProjects((current) => current.filter((item) => item.id !== project.id)); setNotice(`${project.name} was archived.`); }
+    catch (cause) { setProjectError(cause instanceof Error ? cause.message : "Project could not be archived."); }
   };
 
-  const toggleFavorite = (id: number) => setProjects((current) =>
+  const createProject = async () => {
+    if (!projectName.trim() || creatingProject) return;
+    setCreatingProject(true);
+    setProjectError("");
+    try {
+      const service = createProjectService(getSupabaseClient());
+      if (editingProject) {
+        const updated = await service.update(editingProject.id, { name: projectName, description: projectDescription });
+        setProjects((current) => current.map((item) => item.id === updated.id
+          ? { ...presentProjects([updated])[0], visual: item.visual, favorite: item.favorite }
+          : item));
+        setNotice("Project details updated.");
+      } else {
+        const created = await service.create({ name: projectName, description: projectDescription });
+        setProjects((current) => [{ ...presentProjects([created])[0], visual: "silk" }, ...current]);
+        setNotice("Project saved successfully.");
+      }
+      setProjectName("");
+      setProjectDescription("");
+      setEditingProject(null);
+      setDialogOpen(false);
+    } catch (cause) {
+      setProjectError(cause instanceof Error ? cause.message : "Project could not be saved.");
+    } finally {
+      setCreatingProject(false);
+    }
+  };
+
+  const toggleFavorite = (id: string) => setProjects((current) =>
     current.map((project) => project.id === id ? { ...project, favorite: !project.favorite } : project),
   );
 
@@ -95,9 +141,9 @@ function ProjectHub() {
           ))}
         </nav>
         <div className="sidebar-divider" />
-        <div className="project-list-heading">{sidebarOpen && <span>PROJECTS</span>}<button className="icon-button" aria-label="Create project" onClick={() => setDialogOpen(true)}><Plus size={18}/></button></div>
+        <div className="project-list-heading">{sidebarOpen && <span>PROJECTS</span>}<button className="icon-button" aria-label="Create project" onClick={openCreateDialog}><Plus size={18}/></button></div>
         {sidebarOpen && <div className="sidebar-projects">
-          {projects.slice(0, 5).map((project) => <button key={project.id} onClick={() => setNotice(`Selected ${project.name}. Project workspace navigation is next in the build sequence.`)}><span className={`project-dot ${project.visual}`}></span><span>{project.name}</span>{project.favorite && <Star size={14} className="favorite-small" fill="currentColor"/>}</button>)}
+          {projects.slice(0, 5).map((project) => <button key={project.id} onClick={() => window.location.assign(`/projects/${project.id}`)}><span className={`project-dot ${project.visual}`}></span><span>{project.name}</span>{project.favorite && <Star size={14} className="favorite-small" fill="currentColor"/>}</button>)}
         </div>}
         <div className="sidebar-bottom">
           <div className="profile-button"><span className="avatar">{(user?.email?.[0] ?? "A").toUpperCase()}</span>{sidebarOpen && <span><b>{user?.user_metadata?.display_name ?? "ARD Creator"}</b><small>{user?.email ?? "Signed in"}</small></span>}<ChevronDown size={15}/></div>
@@ -126,7 +172,7 @@ function ProjectHub() {
           </section>
 
           <section className="quick-actions" aria-label="Quick actions">
-            <QuickAction icon={Plus} title="New Project" subtitle="Create a new workspace" onClick={() => setDialogOpen(true)} primary/>
+            <QuickAction icon={Plus} title="New Project" subtitle="Create a new workspace" onClick={openCreateDialog} primary/>
             <QuickAction icon={FileText} title="New Note" subtitle="Capture ideas" onClick={() => setNotice("Notes will be connected in the Workspace implementation stage.")}/>
             <QuickAction icon={CheckSquare} title="New Task" subtitle="Add to your workflow" onClick={() => setNotice("Tasks will be connected in the Workspace implementation stage.")}/>
             <QuickAction icon={BookOpen} title="New Story" subtitle="Develop and write" onClick={() => setNotice("Stories will be connected in the Story implementation stage.")}/>
@@ -137,7 +183,7 @@ function ProjectHub() {
               <div className="section-title"><Layers3 size={23}/><div><h2>Your Projects</h2><p>Your workspaces, ideas, and creations.</p></div></div>
               <div className="section-controls">
                 <div className="view-toggle"><button className={layout === "grid" ? "selected" : ""} aria-label="Grid view" onClick={() => setLayout("grid")}><Grid2X2 size={17}/></button><button className={layout === "list" ? "selected" : ""} aria-label="List view" onClick={() => setLayout("list")}><List size={18}/></button></div>
-                <button className="primary-button" onClick={() => setDialogOpen(true)}><Plus size={17}/> New Project</button>
+                <button className="primary-button" onClick={openCreateDialog}><Plus size={17}/> New Project</button>
               </div>
             </div>
             <div className="project-filters">
@@ -145,18 +191,16 @@ function ProjectHub() {
               <label className="sort-select"><span>Sort:</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="updated">Recently updated</option><option value="name">Name A–Z</option><option value="oldest">Oldest first</option></select><ChevronDown size={15}/></label>
             </div>
             <div className={`project-grid ${layout === "list" ? "project-grid--list" : ""}`}>
-              {visibleProjects.map((project) => <ProjectCard key={project.id} project={project} onFavorite={() => toggleFavorite(project.id)} onOpen={() => setNotice(`${project.name} selected. Project workspace routes will be implemented after this shell is reviewed.`)}/>)}
-              {visibleProjects.length === 0 && <div className="empty-state"><Search size={24}/><b>No projects found</b><span>Try another search term.</span></div>}
+              {loadingProjects && <div className="empty-state"><Clock3 size={24}/><b>Loading projects</b><span>Syncing your workspace…</span></div>}
+              {!loadingProjects && projectError && <div className="empty-state"><b>Projects could not be loaded</b><span>{projectError}</span><button className="secondary-button" onClick={reloadProjects}>Try again</button></div>}
+              {!loadingProjects && !projectError && visibleProjects.map((project) => <ProjectCard key={project.id} project={project} onFavorite={() => toggleFavorite(project.id)} onOpen={() => window.location.assign(`/projects/${project.id}`)} onEdit={() => openEditDialog(project)} onArchive={() => void archiveProject(project)}/>)}
+              {!loadingProjects && !projectError && visibleProjects.length === 0 && <div className="empty-state"><Search size={24}/><b>{query ? "No projects found" : "Your workspace is empty"}</b><span>{query ? "Try another search term." : "Create your first project to get started."}</span></div>}
             </div>
           </section>
 
           <section className="activity-panel">
             <div className="activity-heading"><div><Activity size={21}/><div><h3>Recent Activity</h3><p>The latest updates across your projects.</p></div></div><button onClick={() => setNotice("Activity history is scheduled for a later stage.")}>View all <ArrowUpRight size={15}/></button></div>
-            <div className="activity-items">
-              <ActivityItem icon={FileText} title="Updated project: ARD Core" detail="Edited architecture.md" time="2 hours ago"/>
-              <ActivityItem icon={CheckSquare} title="Completed task: Set up workspace" detail="In Rome Initiative" time="5 hours ago"/>
-              <ActivityItem icon={BookOpen} title="Added story: Project Foundation" detail="In Creative Studio" time="Yesterday"/>
-            </div>
+            <div className="activity-items"><div className="empty-state"><Activity size={22}/><b>No activity yet</b><span>Project activity will appear here when activity tracking is implemented.</span></div></div>
           </section>
           {notice && <div className="notice" role="status"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
           <footer className="page-footer"><span>ARD WORKSPACE</span><span>Built for ideas that become real.</span><span>FOUNDATION PREVIEW · 0.1</span></footer>
@@ -165,11 +209,11 @@ function ProjectHub() {
 
       {dialogOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialogOpen(false); }}>
         <div className="create-modal" role="dialog" aria-modal="true" aria-labelledby="create-title">
-          <div className="modal-heading"><div><span className="modal-kicker">PROJECT HUB</span><h2 id="create-title">Create a project</h2></div><button className="icon-button" onClick={() => setDialogOpen(false)} aria-label="Close"><X size={19}/></button></div>
+          <div className="modal-heading"><div><span className="modal-kicker">PROJECT HUB</span><h2 id="create-title">{editingProject ? "Edit project" : "Create a project"}</h2></div><button className="icon-button" onClick={() => setDialogOpen(false)} aria-label="Close"><X size={19}/></button></div>
           <label>Project name<input autoFocus value={projectName} onChange={(event) => setProjectName(event.target.value)} placeholder="e.g. Next big idea"/></label>
           <label>Description <span className="optional">OPTIONAL</span><textarea value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} placeholder="What are you building?" rows={3}/></label>
-          <div className="modal-actions"><button className="secondary-button" onClick={() => setDialogOpen(false)}>Cancel</button><button className="primary-button" disabled={!projectName.trim()} onClick={createProject}><Plus size={16}/> Create project</button></div>
-          <p className="modal-footnote">Preview only — this project is held in local session state, not saved to a database.</p>
+          <div className="modal-actions"><button className="secondary-button" onClick={() => setDialogOpen(false)}>Cancel</button><button className="primary-button" disabled={!projectName.trim() || creatingProject} onClick={createProject}><Plus size={16}/> {creatingProject ? "Saving…" : editingProject ? "Save changes" : "Create project"}</button></div>
+          <p className="modal-footnote">Changes are saved to your account. Archived projects are hidden from the active Project Hub.</p>
         </div>
       </div>}
     </div>
@@ -180,7 +224,7 @@ function QuickAction({ icon: Icon, title, subtitle, onClick, primary = false }: 
   return <button className="quick-action" onClick={onClick}><span className={`quick-icon ${primary ? "quick-icon--primary" : ""}`}><Icon size={20}/></span><span className="quick-copy"><b>{title}</b><small>{subtitle}</small></span><ArrowUpRight className="quick-arrow" size={15}/></button>;
 }
 
-function ProjectCard({ project, onFavorite, onOpen }: { project: Project; onFavorite: () => void; onOpen: () => void }) {
+function ProjectCard({ project, onFavorite, onOpen, onEdit, onArchive }: { project: Project; onFavorite: () => void; onOpen: () => void; onEdit: () => void; onArchive: () => void }) {
   return <article className={`project-card ${project.favorite ? "project-card--featured" : ""}`}>
     <button className={`project-art project-art--${project.visual}`} onClick={onOpen} aria-label={`Open ${project.name}`}>
       {project.visual === "mountain" && <div className="mountain-scene"><span className="moon"/><span className="peak peak-one"/><span className="peak peak-two"/><span className="ridge"/></div>}
@@ -191,14 +235,11 @@ function ProjectCard({ project, onFavorite, onOpen }: { project: Project; onFavo
     <div className="project-card-body">
       <button className="project-name" onClick={onOpen}>{project.name}</button>
       <p>{project.description}</p>
-      <div className="project-stats"><span><Folder size={15}/>{project.folders}</span><span><FileText size={15}/>{project.notes}</span><span><CheckSquare size={15}/>{project.tasks}</span><span><BookOpen size={15}/>{project.stories}</span></div>
-      <div className="project-card-footer"><span><Clock3 size={14}/> Updated {project.updated}</span><button className="icon-button" aria-label={`More options for ${project.name}`} onClick={onOpen}><MoreHorizontal size={18}/></button></div>
+      <div className="project-stats"><span><Folder size={15}/>Workspace</span><span>No modules added</span></div>
+      <div className="project-card-footer"><span><Clock3 size={14}/> Updated {project.updated}</span><button className="icon-button" aria-label={`Edit ${project.name}`} onClick={onEdit}><MoreHorizontal size={18}/></button><button className="icon-button" aria-label={`Archive ${project.name}`} onClick={onArchive}><Archive size={16}/></button></div>
     </div>
   </article>;
 }
 
-function ActivityItem({ icon: Icon, title, detail, time }: { icon: LucideIcon; title: string; detail: string; time: string }) {
-  return <div className="activity-item"><span className="activity-icon"><Icon size={18}/></span><div><b>{title}</b><span>{detail}</span><small>{time}</small></div></div>;
-}
 
 export default ProjectHub;

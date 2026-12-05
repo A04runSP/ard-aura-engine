@@ -1,7 +1,4 @@
-const knownRoutes = new Map([
-  ["/", "project-hub"],
-  ["/project-hub", "project-hub"],
-]);
+const projectRoute = /^\/projects\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 
 export function normalizePath(pathname) {
   const withLeadingSlash = pathname.startsWith("/") ? pathname : `/${pathname}`;
@@ -11,5 +8,15 @@ export function normalizePath(pathname) {
 }
 
 export function resolveRoute(pathname) {
-  return knownRoutes.get(normalizePath(pathname)) ?? "not-found";
+  const path = normalizePath(pathname);
+  if (path === "/" || path === "/project-hub") return "project-hub";
+  if (path === "/sign-in") return "sign-in";
+  if (path === "/sign-up") return "sign-up";
+  if (path === "/onboarding") return "onboarding";
+  if (projectRoute.test(path)) return "project-detail";
+  return "not-found";
+}
+
+export function getProjectId(pathname) {
+  return normalizePath(pathname).match(projectRoute)?.[1] ?? null;
 }
