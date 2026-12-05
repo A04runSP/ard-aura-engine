@@ -164,7 +164,11 @@ grant select on public.profiles to authenticated;
 grant insert (id, display_name, avatar_path) on public.profiles to authenticated;
 grant update (display_name, avatar_path) on public.profiles to authenticated;
 
-grant select, insert on public.projects to authenticated;
+grant select on public.projects to authenticated;
+-- Do not allow clients to set archived_at during project creation.
+-- Archival must go through the owner-checked archive_project() RPC.
+revoke insert on public.projects from authenticated;
+grant insert (owner_id, name, description) on public.projects to authenticated;
 grant update (name, description) on public.projects to authenticated;
 
 grant select on public.project_members to authenticated;
