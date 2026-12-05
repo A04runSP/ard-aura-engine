@@ -225,8 +225,5 @@ function ProjectCard({ project, onFavorite, onOpen }: { project: Project; onFavo
   </article>;
 }
 
-function ActivityItem({ icon: Icon, title, detail, time }: { icon: LucideIcon; title: string; detail: string; time: string }) {
-  return <div className="activity-item"><span className="activity-icon"><Icon size={18}/></span><div><b>{title}</b><span>{detail}</span><small>{time}</small></div></div>;
-}
 
 export default ProjectHub;
