@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import ProjectHub from "./features/projects/ProjectHub";
 import ProjectPage from "./features/projects/ProjectPage";
+import OnboardingPage from "./features/onboarding/OnboardingPage";
 import AuthPage from "./features/auth/AuthPage";
 import { AuthProvider, useAuth } from "./features/auth/AuthProvider";
 import { AppErrorBoundary } from "./app/AppErrorBoundary";
@@ -40,6 +41,7 @@ function AppRouter() {
     if (!configured) return <AuthPage mode="sign-in" />;
     return user ? <ProjectHub /> : <AuthPage mode="sign-in" />;
   }
+  if (route === "onboarding") return user ? <OnboardingPage /> : <AuthPage mode="sign-in" />;
   if (route === "project-detail") return user ? <ProjectPage /> : <AuthPage mode="sign-in" />;
   return <NotFoundPage />;
 }

@@ -34,7 +34,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
         const result = await signIn(email.trim(), password);
         if (result.error) throw result.error;
       }
-      window.location.assign("/project-hub");
+      window.location.assign(isSignUp ? "/onboarding" : "/project-hub");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Authentication failed. Please try again.");
     } finally {
