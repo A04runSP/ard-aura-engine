@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import ProjectHub from "./features/projects/ProjectHub";
+import WorkspaceGate from "./features/auth/WorkspaceGate";
 import ProjectPage from "./features/projects/ProjectPage";
 import OnboardingPage from "./features/onboarding/OnboardingPage";
 import AuthPage from "./features/auth/AuthPage";
@@ -35,8 +35,8 @@ function AppRouter() {
   }
 
   const route = resolveRoute(pathname);
-  if (route === "sign-in") return user ? <ProjectHub /> : <AuthPage mode="sign-in" />;
-  if (route === "sign-up") return user ? <ProjectHub /> : <AuthPage mode="sign-up" />;
+  if (route === "sign-in") return user ? <WorkspaceGate /> : <AuthPage mode="sign-in" />;
+  if (route === "sign-up") return user ? <WorkspaceGate /> : <AuthPage mode="sign-up" />;
   if (route === "project-hub") {
     if (!configured) return <AuthPage mode="sign-in" />;
     return user ? <ProjectHub /> : <AuthPage mode="sign-in" />;
