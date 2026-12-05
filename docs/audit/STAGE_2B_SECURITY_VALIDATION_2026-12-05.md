@@ -82,3 +82,19 @@ The earlier GraphQL exposure warning no longer appears after `pg_graphql` was re
 The tested Stage 2B RLS, column privileges, project-creation/settings invariant, and owner-only archive behavior passed the checks listed above. This is **not a claim that the entire application or production system is security-certified**.
 
 PR #4 remains open and unmerged. The canonical database remains untouched. Before applying the migration to the canonical project, perform a final migration review and obtain separate explicit approval. Re-run the security advisor after any further schema/function changes.
+
+## Post-correction exact-file revalidation — 2026-12-05
+
+The migration's `private.create_default_project_settings()` trigger function had an invalid single-dollar delimiter. The migration was corrected to use a matching `$$ ... $$` PL/pgSQL body delimiter.
+
+- Corrected migration commit: `35019171c07b6132318d2f771f56b0f81cad7682`
+- Corrected migration blob SHA: `7683f238fe1c2721899946284b1dde8b1d8e4343`
+- Revalidation target: disposable `ard-engine-prod` only.
+- The four Stage 2B tables and their dependent objects were reset and recreated from the exact corrected GitHub migration file. The existing `private` schema, `public.rls_auto_enable()`, and `ensure_rls` event trigger were preserved.
+- The exact-file migration applied successfully.
+- Post-apply inspection confirmed four Stage 2B public tables with RLS enabled, 13 policies, and the project-default-settings trigger.
+- Preservation checks confirmed `ensure_rls` and `public.rls_auto_enable()` remain present.
+- Transactional functional smoke tests passed for direct project insertion, `create_project()`, exactly one default settings row for each creation path, and owner-only archive. Test records were rolled back.
+- The latest security advisor still reports the same two warnings: leaked-password protection disabled and authenticated execution of the intentional `public.archive_project(uuid)` SECURITY DEFINER RPC.
+
+This exact-file revalidation does not constitute a full application security certification. The actor-matrix results above remain the broader authorization evidence; this revalidation specifically closes the migration syntax/reproducibility gap. The canonical `ard-workspace-db` project was not modified.
