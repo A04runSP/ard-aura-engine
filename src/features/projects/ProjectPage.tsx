@@ -44,7 +44,7 @@ export default function ProjectPage() {
         {loading ? <><h1>Loading project</h1><p>Retrieving your project workspace…</p></> :
           error ? <><h1>Project unavailable</h1><p>{error}</p></> :
           !project ? <><h1>Project not found</h1><p>This project may have been archived or you may not have access.</p></> :
-          <><h1>{project.name}</h1><p>{project.description || "Your project workspace is ready."}</p><p>Created {new Date(project.createdAt).toLocaleDateString()}</p>{myRole && <p>Your role: {myRole} · {memberCount ?? 1} workspace member{(memberCount ?? 1) === 1 ? "" : "s"}</p>}</p></>}
+          <><h1>{project.name}</h1><p>{project.description || "Your project workspace is ready."}</p><p>Created {new Date(project.createdAt).toLocaleDateString()}</p>{myRole && <p>Your role: {myRole} · {memberCount ?? 1} workspace member{(memberCount ?? 1) === 1 ? "" : "s"}</p>}</>}
         <a className="foundation-state__link" href="/project-hub">Return to Project Hub</a>
       </div>
     </main>
