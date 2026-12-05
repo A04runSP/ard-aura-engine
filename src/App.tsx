@@ -36,7 +36,7 @@ function AppRouter() {
   const route = resolveRoute(pathname);
   if (route === "sign-in") return user ? <ProjectHub /> : <AuthPage mode="sign-in" />;
   if (route === "sign-up") return user ? <ProjectHub /> : <AuthPage mode="sign-up" />;
-  if (route === "project-hub" || route === "home") {
+  if (route === "project-hub") {
     if (!configured) return <AuthPage mode="sign-in" />;
     return user ? <ProjectHub /> : <AuthPage mode="sign-in" />;
   }

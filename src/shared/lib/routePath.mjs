@@ -9,8 +9,7 @@ export function normalizePath(pathname) {
 
 export function resolveRoute(pathname) {
   const path = normalizePath(pathname);
-  if (path === "/") return "home";
-  if (path === "/project-hub") return "project-hub";
+  if (path === "/" || path === "/project-hub") return "project-hub";
   if (path === "/sign-in") return "sign-in";
   if (path === "/sign-up") return "sign-up";
   if (path === "/onboarding") return "onboarding";
