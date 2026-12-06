@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { AuthError, Session, User } from "@supabase/supabase-js";
 import { getSupabaseClient, isSupabaseConfigured } from "../../infrastructure/supabase/client";
+import { shouldApplyInitialSession } from "./authSession.mjs";
 
 type AuthContextValue = {
   session: Session | null;
@@ -28,22 +29,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let active = true;
     const client = getSupabaseClient();
+    let authEventVersion = 0;
+    const initialVersion = authEventVersion;
     const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
+      authEventVersion += 1;
       if (active) {
         setSession(nextSession);
         setLoading(false);
       }
     });
 
-    void client.auth.getSession().then(({ data, error }) => {
-      if (!active) return;
-      if (error) {
+    void client.auth.getSession()
+      .then(({ data, error }) => {
+        if (!active || !shouldApplyInitialSession(initialVersion, authEventVersion)) return;
+        setSession(error ? null : data.session);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active || !shouldApplyInitialSession(initialVersion, authEventVersion)) return;
         setSession(null);
-      } else {
-        setSession(data.session);
-      }
-      setLoading(false);
-    });
+        setLoading(false);
+      });
 
     return () => {
       active = false;
