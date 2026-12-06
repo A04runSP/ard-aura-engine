@@ -46,8 +46,16 @@ export function createProjectService(client: Client) {
       const issue = validateProjectInput(input);
       if (issue) throw new ProjectServiceError(issue, "VALIDATION");
       const normalized = normalizeProjectInput(input);
-      const { error } = await client.from("projects").update(normalized).eq("id", projectId);
+      const { data, error } = await client
+        .from("projects")
+        .update(normalized)
+        .eq("id", projectId)
+        .select("id")
+        .maybeSingle();
       fail(error);
+      if (!data) {
+        throw new ProjectServiceError("Project is unavailable or you do not have permission to update it.");
+      }
       const updated = await this.get(projectId);
       if (!updated) throw new ProjectServiceError("Project is unavailable or you do not have permission to update it.");
       return updated;
