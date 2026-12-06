@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { getSupabaseClient } from "../../infrastructure/supabase/client";
 import { createProjectService } from "./projectService";
+import { createProfileService } from "../onboarding/profileService";
 import type { Project as ProjectRecord } from "./project.types";
 import {
   Activity, Bell, BookOpen, CheckSquare, ChevronDown, Clock3, Command,
@@ -36,7 +37,9 @@ function ProjectHub() {
   const { user, signOut } = useAuth();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
-  const [projectError, setProjectError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [creatingProject, setCreatingProject] = useState(false);
   const [activeNav, setActiveNav] = useState("Project Hub");
   const [query, setQuery] = useState("");
@@ -52,21 +55,30 @@ function ProjectHub() {
   useEffect(() => {
     let active = true;
     setLoadingProjects(true);
-    setProjectError("");
+    setLoadError("");
     void createProjectService(getSupabaseClient()).list()
       .then((records) => { if (active) setProjects(presentProjects(records)); })
-      .catch((cause: unknown) => { if (active) setProjectError(cause instanceof Error ? cause.message : "Unable to load projects."); })
+      .catch((cause: unknown) => { if (active) setLoadError(cause instanceof Error ? cause.message : "Unable to load projects."); })
       .finally(() => { if (active) setLoadingProjects(false); });
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    if (!user) return;
+    void createProfileService(getSupabaseClient()).getOrCreate(user)
+      .then((profile) => { if (active) setDisplayName(profile.display_name ?? ""); })
+      .catch(() => { if (active) setDisplayName(""); });
+    return () => { active = false; };
+  }, [user]);
+
   const reloadProjects = async () => {
-    setProjectError("");
+    setLoadError("");
     setLoadingProjects(true);
     try {
       setProjects(presentProjects(await createProjectService(getSupabaseClient()).list()));
     } catch (cause) {
-      setProjectError(cause instanceof Error ? cause.message : "Unable to load projects.");
+      setLoadError(cause instanceof Error ? cause.message : "Unable to load projects.");
     } finally {
       setLoadingProjects(false);
     }
@@ -88,13 +100,13 @@ function ProjectHub() {
   const archiveProject = async (project: Project) => {
     if (!window.confirm(`Archive "${project.name}"?`)) return;
     try { await createProjectService(getSupabaseClient()).archive(project.id); setProjects((current) => current.filter((item) => item.id !== project.id)); setNotice(`${project.name} was archived.`); }
-    catch (cause) { setProjectError(cause instanceof Error ? cause.message : "Project could not be archived."); }
+    catch (cause) { setActionError(cause instanceof Error ? cause.message : "Project could not be archived."); }
   };
 
   const createProject = async () => {
     if (!projectName.trim() || creatingProject) return;
     setCreatingProject(true);
-    setProjectError("");
+    setActionError("");
     try {
       const service = createProjectService(getSupabaseClient());
       if (editingProject) {
@@ -113,7 +125,7 @@ function ProjectHub() {
       setEditingProject(null);
       setDialogOpen(false);
     } catch (cause) {
-      setProjectError(cause instanceof Error ? cause.message : "Project could not be saved.");
+      setActionError(cause instanceof Error ? cause.message : "Project could not be saved.");
     } finally {
       setCreatingProject(false);
     }
@@ -136,7 +148,7 @@ function ProjectHub() {
           {navItems.map(({ label, icon: Icon }) => (
             <button key={label} className={`nav-item ${activeNav === label ? "active" : ""}`} onClick={() => { setActiveNav(label); if (label !== "Project Hub") setNotice(`${label} view is part of the next implementation stage.`); else setNotice(""); }}>
               <Icon size={19} /><span>{sidebarOpen ? label : ""}</span>
-              {label === "My Tasks" && sidebarOpen && <small>6</small>}
+              
             </button>
           ))}
         </nav>
@@ -146,7 +158,7 @@ function ProjectHub() {
           {projects.slice(0, 5).map((project) => <button key={project.id} onClick={() => window.location.assign(`/projects/${project.id}`)}><span className={`project-dot ${project.visual}`}></span><span>{project.name}</span>{project.favorite && <Star size={14} className="favorite-small" fill="currentColor"/>}</button>)}
         </div>}
         <div className="sidebar-bottom">
-          <div className="profile-button"><span className="avatar">{(user?.email?.[0] ?? "A").toUpperCase()}</span>{sidebarOpen && <span><b>{user?.user_metadata?.display_name ?? "ARD Creator"}</b><small>{user?.email ?? "Signed in"}</small></span>}<ChevronDown size={15}/></div>
+          <div className="profile-button"><span className="avatar">{(user?.email?.[0] ?? "A").toUpperCase()}</span>{sidebarOpen && <span><b>{displayName || user?.user_metadata?.display_name || "ARD Creator"}</b><small>{user?.email ?? "Signed in"}</small></span>}<ChevronDown size={15}/></div>
           <button className="nav-item"><Settings size={18}/>{sidebarOpen && <span>Settings</span>}</button>
           <button className="nav-item" onClick={async () => { const { error } = await signOut(); if (error) setNotice(error.message); else window.location.assign("/sign-in"); }}><LogOut size={18}/>{sidebarOpen && <span>Sign out</span>}</button>
         </div>
@@ -192,9 +204,9 @@ function ProjectHub() {
             </div>
             <div className={`project-grid ${layout === "list" ? "project-grid--list" : ""}`}>
               {loadingProjects && <div className="empty-state"><Clock3 size={24}/><b>Loading projects</b><span>Syncing your workspace…</span></div>}
-              {!loadingProjects && projectError && <div className="empty-state"><b>Projects could not be loaded</b><span>{projectError}</span><button className="secondary-button" onClick={reloadProjects}>Try again</button></div>}
-              {!loadingProjects && !projectError && visibleProjects.map((project) => <ProjectCard key={project.id} project={project} onFavorite={() => toggleFavorite(project.id)} onOpen={() => window.location.assign(`/projects/${project.id}`)} onEdit={() => openEditDialog(project)} onArchive={() => void archiveProject(project)}/>)}
-              {!loadingProjects && !projectError && visibleProjects.length === 0 && <div className="empty-state"><Search size={24}/><b>{query ? "No projects found" : "Your workspace is empty"}</b><span>{query ? "Try another search term." : "Create your first project to get started."}</span></div>}
+              {!loadingProjects && loadError && <div className="empty-state"><b>Projects could not be loaded</b><span>{loadError}</span><button className="secondary-button" onClick={reloadProjects}>Try again</button></div>}
+              {!loadingProjects && !loadError && visibleProjects.map((project) => <ProjectCard key={project.id} project={project} onFavorite={() => toggleFavorite(project.id)} onOpen={() => window.location.assign(`/projects/${project.id}`)} onEdit={() => openEditDialog(project)} onArchive={() => void archiveProject(project)}/>)}
+              {!loadingProjects && !loadError && visibleProjects.length === 0 && <div className="empty-state"><Search size={24}/><b>{query ? "No projects found" : "Your workspace is empty"}</b><span>{query ? "Try another search term." : "Create your first project to get started."}</span></div>}
             </div>
           </section>
 
@@ -202,6 +214,7 @@ function ProjectHub() {
             <div className="activity-heading"><div><Activity size={21}/><div><h3>Recent Activity</h3><p>The latest updates across your projects.</p></div></div><button onClick={() => setNotice("Activity history is scheduled for a later stage.")}>View all <ArrowUpRight size={15}/></button></div>
             <div className="activity-items"><div className="empty-state"><Activity size={22}/><b>No activity yet</b><span>Project activity will appear here when activity tracking is implemented.</span></div></div>
           </section>
+          {actionError && <div className="notice" role="alert"><span>{actionError}</span><button onClick={() => setActionError("")} aria-label="Dismiss"><X size={15}/></button></div>}
           {notice && <div className="notice" role="status"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
           <footer className="page-footer"><span>ARD WORKSPACE</span><span>Built for ideas that become real.</span><span>FOUNDATION PREVIEW · 0.1</span></footer>
         </div>

@@ -5,10 +5,12 @@ on:
     branches:
       - stage-1/foundation-implementation
       - stage-2c/project-routing-persistence
+      - stage-2c/source-hardening
   pull_request:
     branches:
       - foundation/architecture-and-structure
       - stage-2b/core-database-foundation
+      - stage-2c/project-routing-persistence
 
 permissions:
   contents: read
