@@ -106,7 +106,7 @@ function ProjectHub() {
   const createProject = async () => {
     if (!projectName.trim() || creatingProject) return;
     setCreatingProject(true);
-    setLoadError("");
+    setActionError("");
     try {
       const service = createProjectService(getSupabaseClient());
       if (editingProject) {
